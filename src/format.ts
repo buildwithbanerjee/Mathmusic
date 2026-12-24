@@ -18,7 +18,7 @@ export type ExpressionTrack = {
 
 export type MathMusicFile = {
   format: 'MATHMUSIC';
-  version: 1;
+  version: 1 | 2;
   title: string;
   createdAt: string;
   representation: ExactTrack | ExpressionTrack;
@@ -69,7 +69,7 @@ export function safeName(value: string) {
 
 export function parseMathMusic(text: string): MathMusicFile {
   const parsed = JSON.parse(text) as MathMusicFile;
-  if (parsed.format !== 'MATHMUSIC' || parsed.version !== 1 || !parsed.representation) {
+  if (parsed.format !== 'MATHMUSIC' || (parsed.version !== 1 && parsed.version !== 2) || !parsed.representation) {
     throw new Error('This is not a supported Mathmusic file.');
   }
   if (parsed.representation.kind !== 'exact' && parsed.representation.kind !== 'expression') {
