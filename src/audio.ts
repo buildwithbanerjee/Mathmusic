@@ -133,7 +133,7 @@ export function envelopeAt(time: number, duration: number, envelope: Envelope = 
 }
 
 export function noteNameToFrequency(note: string): number | null {
-  const match = note.trim().match(/^([A-Ga-g])([#b]?)(-?\\d)$/);
+  const match = note.trim().match(/^([A-Ga-g])([#b]?)(-?\d)$/);
   if (!match) return null;
   const semitones: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   let midi = (Number(match[3]) + 1) * 12 + semitones[match[1].toUpperCase()];
