@@ -51,6 +51,7 @@ function App() {
   const inputRef = useRef<HTMLInputElement>(null);
   const mathRef = useRef<HTMLInputElement>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
   const startedAt = useRef(0);
   const animationRef = useRef<number>(0);
 
@@ -64,13 +65,14 @@ function App() {
     if (source) {
       sourceRef.current = null;
       const now = source.context.currentTime;
-      const gain = source.context.createGain();
+      const gain = gainRef.current;
+      gainRef.current = null;
       // A short release avoids a discontinuity when stopping playback.
-      source.disconnect();
-      source.connect(gain);
-      gain.connect(source.context.destination);
-      gain.gain.setValueAtTime(1, now);
-      gain.gain.linearRampToValueAtTime(0, now + 0.03);
+      if (gain) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.03);
+      }
       try { source.stop(now + 0.03); } catch { /* The source may already have ended. */ }
     }
     setPlaying(false);
@@ -84,6 +86,7 @@ function App() {
     const context = new AudioContext();
     const source = context.createBufferSource();
     const gain = context.createGain();
+    gainRef.current = gain;
     source.buffer = buffer;
     source.connect(gain);
     gain.connect(context.destination);
@@ -96,6 +99,7 @@ function App() {
     source.onended = () => {
       if (sourceRef.current === source) {
         sourceRef.current = null;
+        gainRef.current = null;
         setPlaying(false);
         setProgress(0);
         cancelAnimationFrame(animationRef.current);
