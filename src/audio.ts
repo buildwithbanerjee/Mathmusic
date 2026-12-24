@@ -117,8 +117,9 @@ export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
   for (const frame of track.frames) {
     const start = Math.round(frame.time * track.sampleRate);
     for (let i = 0; i < frameLength && start + i < samples.length; i++) {
-      const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (frameLength - 1));
-      const frameTime = frame.time;
+      // A half-sample-shifted Hann window stays non-zero at the frame edges.
+      // This lets overlap-add reconstruct the first and last samples too.
+      const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / frameLength);
       let value = 0;
       for (const partial of frame.partials) {
         value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + partial.phase);
