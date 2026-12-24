@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   analyseExpression, createExactFile, createExpressionFromComponents,
   createToneBuffer, decodeMathMusic, schedulePlaybackEnvelope, schedulePlaybackFadeOut,
+  envelopeAt, noteNameToFrequency, chordFrequencies,
 } from './audio';
 import { parseMathMusic } from './format';
 
@@ -40,6 +41,48 @@ function makeBuffer(sampleRate: number, length: number, render: (time: number) =
 
 beforeEach(() => {
   vi.stubGlobal('AudioContext', TestAudioContext as unknown as typeof AudioContext);
+  it('renders all four oscillator waveforms and applies ADSR controls', () => {
+    const base = { frequency: 440, amplitude: 0.4, phase: 0, pan: 0, envelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+    const sine = createToneBuffer(8000, 0.1, [{ ...base, waveform: 'sine' }]);
+    const square = createToneBuffer(8000, 0.1, [{ ...base, waveform: 'square' }]);
+    const saw = createToneBuffer(8000, 0.1, [{ ...base, waveform: 'sawtooth' }]);
+    const triangle = createToneBuffer(8000, 0.1, [{ ...base, waveform: 'triangle' }]);
+    expect(square.getChannelData(0)).not.toEqual(sine.getChannelData(0));
+    expect(saw.getChannelData(0)).not.toEqual(triangle.getChannelData(0));
+    expect(envelopeAt(0.01, 1, { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 })).toBeCloseTo(0.1);
+    expect(envelopeAt(0.95, 1, { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 })).toBeCloseTo(0.25);
+  });
+
+  it('pans oscillators to the requested stereo side', () => {
+    const common = { frequency: 440, amplitude: 0.4, phase: 0, waveform: 'sine' as const, envelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+    const left = createToneBuffer(8000, 0.1, [{ ...common, pan: -1 }]);
+    const right = createToneBuffer(8000, 0.1, [{ ...common, pan: 1 }]);
+    expect(Math.max(...Array.from(left.getChannelData(0), Math.abs))).toBeGreaterThan(0.3);
+    expect(Math.max(...Array.from(left.getChannelData(1), Math.abs))).toBeLessThan(1e-6);
+    expect(Math.max(...Array.from(right.getChannelData(0), Math.abs))).toBeLessThan(1e-6);
+    expect(Math.max(...Array.from(right.getChannelData(1), Math.abs))).toBeGreaterThan(0.3);
+  });
+
+  it('converts note names and builds major/minor chord intervals', () => {
+    expect(noteNameToFrequency('A4')).toBeCloseTo(440);
+    expect(noteNameToFrequency('C4')).toBeCloseTo(261.6256, 2);
+    expect(noteNameToFrequency('H4')).toBeNull();
+    const major = chordFrequencies('C4', 'major');
+    const minor = chordFrequencies('C4', 'minor');
+    expect(major).toHaveLength(3);
+    expect(major[1] / major[0]).toBeCloseTo(2 ** (4 / 12));
+    expect(minor[1] / minor[0]).toBeCloseTo(2 ** (3 / 12));
+  });
+
+  it('round-trips waveform, ADSR and stereo pan in an expression project', () => {
+    const component = [{ frequency: 440, amplitude: 0.25, phase: 0.2, waveform: 'triangle' as const, pan: -0.7, envelope: { attack: 0.01, decay: 0.03, sustain: 0.6, release: 0.04 } }];
+    const saved = createExpressionFromComponents('extended expression', 0.2, component);
+    const reopened = decodeMathMusic(parseMathMusic(JSON.stringify(saved)));
+    expect(reopened.numberOfChannels).toBe(2);
+    const left = reopened.getChannelData(0), right = reopened.getChannelData(1);
+    expect(Math.max(...Array.from(left, Math.abs))).toBeGreaterThan(Math.max(...Array.from(right, Math.abs)));
+  });
+
 });
 
 describe('Phase 1 audio regressions', () => {
@@ -80,7 +123,7 @@ describe('Phase 1 audio regressions', () => {
     const buffer = createToneBuffer(8000, 0.1, [{ frequency: 440, amplitude: 0.3, phase: 0 }]);
     const data = buffer.getChannelData(0);
     const peak = Math.max(...Array.from(data, Math.abs));
-    expect(peak).toBeCloseTo(0.3, 3);
+    expect(peak).toBeCloseTo(0.3 / Math.sqrt(2), 3);
   });
 
   it('scales a composite only when its peak exceeds one', () => {
@@ -89,7 +132,7 @@ describe('Phase 1 audio regressions', () => {
       { frequency: 440, amplitude: 0.9, phase: 0 },
     ]);
     const peak = Math.max(...Array.from(buffer.getChannelData(0), Math.abs));
-    expect(peak).toBeCloseTo(1, 5);
+    expect(peak).toBeCloseTo(1 / Math.sqrt(2), 5);
   });
 
   it('estimates off-bin frequency, amplitude and phase from a Hann-windowed peak', () => {
