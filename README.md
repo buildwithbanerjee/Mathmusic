@@ -1,22 +1,37 @@
 # Mathmusic
 
-A browser-native mathematical music studio.
+**A browser-native mathematical music studio.** Turn sound into inspectable mathematical representations, and turn mathematical expressions into sound.
 
-Mathmusic turns audio into inspectable mathematical representations and turns mathematical expressions into sound. Audio processing is designed to run locally in the user's browser.
+> No backend. No accounts. No cloud processing. Your browser is the studio.
 
-## Product principles
+## First build
 
-- **No backend:** no application server, accounts, cloud projects, or server-side audio processing.
-- **Local-first:** imported audio stays in the browser.
-- **Two representations:** Exact (sample-preserving) and Expression (editable approximation).
-- **Two creative workflows:** visual composition and a mathematical expression editor.
-- **Two playback experiences:** a simple player and an advanced analysis laboratory.
-- **Portable projects:** share work as `.mathmusic` files.
+- Import short audio clips locally (10 MB / 15 seconds limit).
+- Export an **Exact** .mathmusic file containing browser-decoded Float32 PCM samples.
+- Export an **Expression** .mathmusic file containing dominant Fourier partials.
+- Open a .mathmusic file and reconstruct its sound in the browser.
+- Compose sounds visually from layered sine oscillators.
+- Use the safe equation editor for sums of A*sin(2*pi*f*t) terms.
+- Preview audio, export WAV and inspect expression partials.
 
-## Development
+## Fidelity
 
-The initial implementation is being built as a static TypeScript application suitable for GitHub Pages. See the project source and documentation as they land.
+Exact mode preserves the PCM samples returned by the browser audio decoder. It does not preserve the original MP3/AAC container bytes. Expression mode is a lossy spectral approximation by design. See [docs/FORMAT.md](docs/FORMAT.md).
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+npm run build
+```
+
+## GitHub Pages
+
+The Actions workflow builds the Vite app and deploys dist/ to GitHub Pages on pushes to main. In repository settings, set **Pages → Build and deployment → Source: GitHub Actions** if it is not already selected.
+
+The Vite base path is configured for this repository at /Mathmusic/.
 
 ## Privacy
 
-The application must not upload user audio or project contents. Static hosting is used only to deliver the application itself.
+All audio decoding, analysis, synthesis, conversion and reconstruction run in the browser. The static host serves application assets only. Imported audio and projects are not uploaded. No account, analytics, remote API or cloud storage is required. The application uses system fonts and does not need third-party runtime services.
