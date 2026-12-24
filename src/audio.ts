@@ -5,6 +5,20 @@ export const MAX_SECONDS = 15;
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const OUTPUT_RATE = 44100;
 
+export function schedulePlaybackEnvelope(param: AudioParam, now: number, duration: number, fadeSeconds = 0.03) {
+  const fade = Math.min(fadeSeconds, duration / 2);
+  param.setValueAtTime(0, now);
+  param.linearRampToValueAtTime(1, now + fade);
+  param.setValueAtTime(1, now + duration - fade);
+  param.linearRampToValueAtTime(0, now + duration);
+}
+
+export function schedulePlaybackFadeOut(param: AudioParam, now: number, currentValue: number, fadeSeconds = 0.03) {
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(currentValue, now);
+  param.linearRampToValueAtTime(0, now + fadeSeconds);
+}
+
 export function createExactFile(title: string, buffer: AudioBuffer): MathMusicFile {
   const pcm = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
     encodeChannel(buffer.getChannelData(channel)));
