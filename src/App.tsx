@@ -181,7 +181,7 @@ function App() {
     const terms = equation.split(/\s*\+\s*/);
     const parsed: Component[] = [];
     for (const term of terms) {
-      const match = term.match(/^\s*(-?[\d.]+)\s*\*?\s*(sin|sine|square|sawtooth|triangle)\s*\(\s*2\s*\*\s*pi\s*\*\s*([\d.]+)\s*\*\s*t(?:\s*\+\s*(-?[\d.]+))?\s*\)\s*(?:@\s*(-?[\d.]+))?\s*$/i);
+      const match = term.match(/^\s*(-?[\d.]+)\s*\*?\s*(sin|sine|square|sawtooth|triangle)\s*\(\s*2\s*\*\s*pi\s*\*\s*([\d.]+)\s*\*\s*t(?:\s*\+\s*(-?[\d.]+))?\s*\)\s*(?:@\s*(-?[\d.]+))?(?:!([\d.]+),([\d.]+),([\d.]+),([\d.]+))?\s*$/i);
       if (!match) {
         setMessage('Use A*wave(2*pi*f*t+phase)@pan, joined with +. Example: 0.5*square(2*pi*440*t+0)@-0.2');
         return;
