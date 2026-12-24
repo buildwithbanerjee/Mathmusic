@@ -170,3 +170,6 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:22px 2px 0;fo
 .adsr-controls label{margin-top:5px!important;}
 .note-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
 @media(max-width:620px){.adsr-controls{grid-template-columns:1fr 1fr}.component-main label select{min-width:85px;}}
+
+.note-tools input,.note-tools select{min-width:90px;max-width:150px;background:#0e1419;border:1px solid #303a45;border-radius:6px;color:#dce4e9;padding:8px 9px;font:10px 'DM Mono';}
+.note-tools input{width:100px;}
