@@ -163,7 +163,7 @@ function App() {
     }
   };
 
-  const updateComponent = (index: number, key: keyof Component, value: number) => {
+  const updateComponent = <K extends keyof Component,>(index: number, key: K, value: Component[K]) => {
     setComponents(old => old.map((item, i) => i === index ? { ...item, [key]: value } : item));
   };
 
