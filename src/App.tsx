@@ -6,18 +6,18 @@ import {
 } from 'lucide-react';
 import {
   analyseExpression, bufferToWav, createExactFile, createExpressionFromComponents,
-  createToneBuffer, decodeAudioFile, decodeMathMusic, MAX_BYTES, MAX_SECONDS,
+  createToneBuffer, decodeAudioFile, decodeMathMusic, noteNameToFrequency, chordFrequencies, MAX_BYTES, MAX_SECONDS,
   schedulePlaybackEnvelope, schedulePlaybackFadeOut,
 } from './audio';
 import { downloadMathMusic, parseMathMusic, type MathMusicFile } from './format';
 
 type Tab = 'convert' | 'compose' | 'decode' | 'lab';
-type Component = { frequency: number; amplitude: number; phase: number };
+type Component = { frequency: number; amplitude: number; phase: number; waveform: 'sine' | 'square' | 'sawtooth' | 'triangle'; pan: number; envelope: { attack: number; decay: number; sustain: number; release: number } };
 
 const initialComponents: Component[] = [
-  { frequency: 220, amplitude: 0.48, phase: 0 },
-  { frequency: 330, amplitude: 0.28, phase: 0 },
-  { frequency: 440, amplitude: 0.18, phase: 0 },
+  { frequency: 220, amplitude: 0.48, phase: 0, waveform: 'sine', pan: 0, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } },
+  { frequency: 330, amplitude: 0.28, phase: 0, waveform: 'sine', pan: 0, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } },
+  { frequency: 440, amplitude: 0.18, phase: 0, waveform: 'sine', pan: 0, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } },
 ];
 
 function formatTime(seconds: number) {
@@ -39,7 +39,7 @@ function App() {
   const [title, setTitle] = useState('Untitled composition');
   const [duration, setDuration] = useState(8);
   const [components, setComponents] = useState<Component[]>(initialComponents);
-  const [equation, setEquation] = useState('0.48*sin(2*pi*220*t) + 0.28*sin(2*pi*330*t) + 0.18*sin(2*pi*440*t)');
+  const [equation, setEquation] = useState('');
   const [currentFile, setCurrentFile] = useState<MathMusicFile | null>(null);
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -55,6 +55,9 @@ function App() {
   const gainRef = useRef<GainNode | null>(null);
   const startedAt = useRef(0);
   const animationRef = useRef<number>(0);
+
+  const equationFor = (items: Component[]) => items.map(c => `${c.amplitude.toFixed(3)}*${c.waveform}(2*pi*${c.frequency.toFixed(2)}*t+${c.phase.toFixed(3)})@${c.pan.toFixed(2)}`).join(' + ');
+  useEffect(() => { setEquation(equationFor(components)); }, [components]);
 
   useEffect(() => () => {
     sourceRef.current?.stop();
@@ -176,14 +179,14 @@ function App() {
     const terms = equation.split(/\s*\+\s*/);
     const parsed: Component[] = [];
     for (const term of terms) {
-      const match = term.match(/^\s*(-?[\d.]+)\s*\*?\s*sin\s*\(\s*2\s*\*\s*pi\s*\*\s*([\d.]+)\s*\*\s*t\s*\)\s*$/i);
+      const match = term.match(/^\s*(-?[\d.]+)\s*\*?\s*(sin|sine|square|sawtooth|triangle)\s*\(\s*2\s*\*\s*pi\s*\*\s*([\d.]+)\s*\*\s*t(?:\s*\+\s*(-?[\d.]+))?\s*\)\s*(?:@\s*(-?[\d.]+))?\s*$/i);
       if (!match) {
         setMessage('Supported syntax: A*sin(2*pi*f*t), joined with +. Example: 0.5*sin(2*pi*440*t)');
         return;
       }
-      parsed.push({ amplitude: Number(match[1]), frequency: Number(match[2]), phase: 0 });
+      parsed.push({ amplitude: Number(match[1]), waveform: match[2].toLowerCase() === 'sin' ? 'sine' : match[2].toLowerCase() as Component['waveform'], frequency: Number(match[3]), phase: Number(match[4] ?? 0), pan: Number(match[5] ?? 0), envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } });
     }
-    if (!parsed.length || parsed.some(p => !Number.isFinite(p.frequency) || p.frequency <= 0 || p.frequency > 20000)) {
+    if (!parsed.length || parsed.some(p => !Number.isFinite(p.frequency) || p.frequency <= 0 || p.frequency > 20000 || !Number.isFinite(p.amplitude) || Math.abs(p.amplitude) > 1 || Math.abs(p.pan) > 1)) {
       setMessage('Use frequencies between 0 and 20,000 Hz.');
       return;
     }
@@ -283,14 +286,19 @@ function App() {
           <div className="wave-stage"><div className="wave-stage-label"><span>COMPOSITE SIGNAL</span><span>PREVIEW · {duration}.0 SEC</span></div><WavePreview seed={components.reduce((a, c) => a + c.frequency / 100, 0)}/></div>
           <div className="component-list">{components.map((item, index) => <div className="component-row" key={index}>
             <div className="component-number">{String(index + 1).padStart(2, '0')}</div>
-            <div className="component-main"><div className="component-title"><strong>Oscillator {index + 1}</strong><span>{item.frequency.toFixed(1)} Hz</span></div>
+            <div className="component-main"><div className="component-title"><strong>Oscillator {index + 1}</strong><span>{item.frequency.toFixed(1)} Hz · {item.waveform}</span></div>
               <label>FREQUENCY <input type="range" min="40" max="2000" step="1" value={item.frequency} onChange={e => updateComponent(index, 'frequency', Number(e.target.value))}/></label>
               <label>AMPLITUDE <input type="range" min="0" max="1" step="0.01" value={item.amplitude} onChange={e => updateComponent(index, 'amplitude', Number(e.target.value))}/></label>
+              <label>WAVEFORM <select value={item.waveform} onChange={e => updateComponent(index, 'waveform', e.target.value as Component['waveform'])}><option value="sine">Sine</option><option value="square">Square</option><option value="sawtooth">Sawtooth</option><option value="triangle">Triangle</option></select></label>
+              <label>PHASE <input type="range" min={-Math.PI} max={Math.PI} step="0.01" value={item.phase} onChange={e => updateComponent(index, 'phase', Number(e.target.value))}/><span>{item.phase.toFixed(2)}</span></label>
+              <label>STEREO PAN <input type="range" min="-1" max="1" step="0.01" value={item.pan} onChange={e => updateComponent(index, 'pan', Number(e.target.value))}/><span>{item.pan.toFixed(2)}</span></label>
+              <div className="adsr-controls">{(['attack','decay','sustain','release'] as const).map(key => <label key={key}>{key.toUpperCase()} <input type="range" min="0" max={key === 'sustain' ? 1 : 0.5} step="0.01" value={item.envelope[key]} onChange={e => setComponents(old => old.map((c,i) => i === index ? { ...c, envelope: { ...c.envelope, [key]: Number(e.target.value) } } : c))}/></label>)}</div>
             </div>
             <button className="remove-component" title="Remove oscillator" disabled={components.length === 1} onClick={() => setComponents(old => old.filter((_, i) => i !== index))}>×</button>
           </div>)}</div>
-          <div className="composer-actions"><button className="button button-quiet" disabled={components.length >= 12} onClick={() => setComponents(old => [...old, { frequency: 550, amplitude: 0.15, phase: 0 }])}><Plus size={15}/> Add oscillator</button><button className="button button-primary" onClick={buildComposition}><Play size={15}/> Render & preview</button></div>
-          <div className="equation-preview"><span>LIVE EQUATION</span><code>{components.map(c => `${c.amplitude.toFixed(2)} sin(2π · ${c.frequency.toFixed(1)} · t)`).join(' + ')}</code></div>
+          <div className="composer-actions"><button className="button button-quiet" disabled={components.length >= 12} onClick={() => setComponents(old => [...old, { frequency: 550, amplitude: 0.15, phase: 0, waveform: 'sine', pan: 0, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } }])}><Plus size={15}/> Add oscillator</button><button className="button button-primary" onClick={buildComposition}><Play size={15}/> Render & preview</button></div>
+          <div className="note-tools"><button className="button button-quiet" onClick={() => { const f = noteNameToFrequency('A4'); if (f) setComponents([{ frequency: f, amplitude: 0.3, phase: 0, waveform: 'sine', pan: 0, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } }]); }}>A4 · 440 Hz</button><button className="button button-quiet" onClick={() => { const notes = chordFrequencies('C4','major'); setComponents(notes.map((frequency, i) => ({ frequency, amplitude: 0.22, phase: 0, waveform: 'sine', pan: (i-1)*0.35, envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } }))); }}>C major chord</button></div>
+          <div className="equation-preview"><span>LIVE EQUATION</span><code>{equationFor(components)}</code></div>
           {audioBuffer && <Player buffer={audioBuffer} playing={playing} progress={progress} onPlay={() => play(audioBuffer)} onStop={stop} onWav={exportWav} onExport={() => currentFile && downloadMathMusic(currentFile)}/>}
         </section>}
 
@@ -317,8 +325,8 @@ function App() {
         {tab === 'compose' && <section className="panel equation-panel">
           <div className="panel-top"><div><span className="section-index">ADVANCED / EQUATION EDITOR</span><h2>Write the sound yourself</h2><p>Enter a sum of sinusoidal functions. No code execution or eval.</p></div><span className="panel-icon">ƒ(x)</span></div>
           <textarea value={equation} onChange={e => setEquation(e.target.value)} spellCheck={false}/>
-          <div className="equation-help"><strong>SUPPORTED GRAMMAR</strong><code>A*sin(2*pi*f*t) + B*sin(2*pi*g*t)</code><span>Use numeric amplitudes and frequencies in Hz. Terms are safely parsed, not executed as JavaScript.</span></div>
-          <div className="composer-actions"><button className="button button-quiet" onClick={() => setEquation('0.5*sin(2*pi*440*t)')}>Load example</button><button className="button button-primary" onClick={parseEquation}><Sparkles size={15}/> Parse & render</button></div>
+          <div className="equation-help"><strong>SUPPORTED GRAMMAR</strong><code>A*square(2*pi*f*t+phase)@pan + B*triangle(2*pi*g*t)@0</code><span>Waveforms: sine, square, sawtooth, triangle. Phase is in radians; pan ranges from -1 (left) to +1 (right). ADSR is adjusted with the oscillator controls. No code is executed.</span></div>
+          <div className="composer-actions"><button className="button button-quiet" onClick={() => setEquation('0.5*sine(2*pi*440*t+0)@0')}>Load example</button><button className="button button-primary" onClick={parseEquation}><Sparkles size={15}/> Parse & render</button></div>
           {audioBuffer && <Player buffer={audioBuffer} playing={playing} progress={progress} onPlay={() => play(audioBuffer)} onStop={stop} onWav={exportWav} onExport={() => currentFile && downloadMathMusic(currentFile)}/>}
         </section>}
 
