@@ -26,6 +26,10 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Stamp service worker cache version
+        run: sed -i "s/__MATHMUSIC_CACHE_VERSION__/${GITHUB_SHA}/g" public/sw.js
+      - name: Run regression tests
+        run: npm test
       - name: Build static site
         run: npm run build
       - name: Upload Pages artifact
