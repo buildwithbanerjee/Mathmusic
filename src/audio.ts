@@ -121,8 +121,7 @@ export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
       const frameTime = frame.time;
       let value = 0;
       for (const partial of frame.partials) {
-        const phaseAtFrame = partial.phase + 2 * Math.PI * partial.frequency * frameTime;
-        value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + phaseAtFrame);
+        value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + partial.phase);
       }
       samples[start + i] += value * window;
       weight[start + i] += window;
@@ -162,7 +161,13 @@ export function createExpressionFromComponents(
   const frames: ExpressionTrack['frames'] = [];
   const frameSize = 1024;
   for (let time = 0; time < duration; time += frameSize / OUTPUT_RATE) {
-    frames.push({ time, partials: components.map(p => ({ ...p })) });
+    frames.push({
+      time,
+      partials: components.map(p => ({
+        ...p,
+        phase: p.phase + 2 * Math.PI * p.frequency * time,
+      })),
+    });
   }
   return {
     format: 'MATHMUSIC', version: 2, title, createdAt: new Date().toISOString(),
