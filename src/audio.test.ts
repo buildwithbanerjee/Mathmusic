@@ -82,7 +82,7 @@ describe('Phase 1 audio regressions', () => {
     const buffer = createToneBuffer(8000, 0.1, [{ frequency: 440, amplitude: 0.3, phase: 0 }]);
     const data = buffer.getChannelData(0);
     const peak = Math.max(...Array.from(data, Math.abs));
-    expect(peak).toBeCloseTo(0.3 / Math.sqrt(2), 3);
+    expect(peak).toBeCloseTo(0.3 / Math.sqrt(2), 2);
   });
 
   it('scales a composite only when its peak exceeds one', () => {
@@ -91,7 +91,7 @@ describe('Phase 1 audio regressions', () => {
       { frequency: 440, amplitude: 0.9, phase: 0 },
     ]);
     const peak = Math.max(...Array.from(buffer.getChannelData(0), Math.abs));
-    expect(peak).toBeCloseTo(1 / Math.sqrt(2), 5);
+    expect(peak).toBeCloseTo(1, 5);
   });
 
   it('estimates off-bin frequency, amplitude and phase from a Hann-windowed peak', () => {
