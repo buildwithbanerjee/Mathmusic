@@ -181,7 +181,7 @@ function App() {
     for (const term of terms) {
       const match = term.match(/^\s*(-?[\d.]+)\s*\*?\s*(sin|sine|square|sawtooth|triangle)\s*\(\s*2\s*\*\s*pi\s*\*\s*([\d.]+)\s*\*\s*t(?:\s*\+\s*(-?[\d.]+))?\s*\)\s*(?:@\s*(-?[\d.]+))?\s*$/i);
       if (!match) {
-        setMessage('Supported syntax: A*sin(2*pi*f*t), joined with +. Example: 0.5*sin(2*pi*440*t)');
+        setMessage('Use A*wave(2*pi*f*t+phase)@pan, joined with +. Example: 0.5*square(2*pi*440*t+0)@-0.2');
         return;
       }
       parsed.push({ amplitude: Number(match[1]), waveform: match[2].toLowerCase() === 'sin' ? 'sine' : match[2].toLowerCase() as Component['waveform'], frequency: Number(match[3]), phase: Number(match[4] ?? 0), pan: Number(match[5] ?? 0), envelope: { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 } });
@@ -195,7 +195,7 @@ function App() {
     setAudioBuffer(buffer);
     const file = createExpressionFromComponents(title, duration, parsed);
     setCurrentFile(file);
-    setMessage(`Parsed ${parsed.length} sinusoidal component(s) and rendered the result.`);
+    setMessage(`Parsed ${parsed.length} oscillator(s) and rendered the result.`);
   };
 
   const exportWav = () => {
