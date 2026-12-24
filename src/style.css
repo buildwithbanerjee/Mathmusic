@@ -162,3 +162,11 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:22px 2px 0;fo
 @media(max-width:900px){.workspace{grid-template-columns:180px minmax(0,1fr)}.main-content{padding:34px 22px 20px}.content-grid{grid-template-columns:1fr}.panel{padding:19px}.topbar{padding:0 20px}}
 @media(max-width:620px){.topbar{height:58px;padding:0 14px}.topbar-center{display:none}.privacy-pill{font-size:8px}.workspace{display:block;min-height:calc(100vh - 58px)}.sidebar{border-right:0;border-bottom:1px solid #202630;padding:9px 12px;display:block}.sidebar .side-label,.sidebar-bottom{display:none}.sidebar nav{display:flex;gap:4px;overflow-x:auto}.nav-item{padding:9px 10px;white-space:nowrap;font-size:11px;gap:7px}.nav-item svg{width:15px}.nav-active-dot{display:none}.main-content{padding:26px 14px 18px}.page-heading{align-items:flex-start;margin-bottom:22px}.page-heading h1{font-size:30px}.page-heading p{font-size:11px;max-width:220px;line-height:1.5}.page-heading>.button{font-size:0;padding:10px}.page-heading>.button svg{width:17px;height:17px}.panel{padding:16px}.mode-options{gap:7px}.mode-card{padding:10px;min-height:174px}.mode-card p{font-size:9px}.composer-toolbar{gap:12px}.component-row{padding:10px;gap:8px}.component-main label{gap:7px}.lab-stats{grid-template-columns:1fr 1fr}.status-line{align-items:flex-start;line-height:1.4}.status-right{display:none}footer{flex-wrap:wrap;font-size:7px}.player-controls{flex-wrap:wrap}.small-button{font-size:8px}.partial-row{grid-template-columns:20px 78px 1fr 45px;gap:7px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Phase 2 oscillator editor */
+.component-main label select{min-width:105px;flex:1;background:#0e1419;border:1px solid #303a45;border-radius:5px;color:#dce4e9;padding:6px;font:10px 'DM Mono';}
+.component-main label span{min-width:38px;text-align:right;color:#a9c991;font:9px 'DM Mono';}
+.adsr-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin-top:9px;padding-top:8px;border-top:1px solid #29323a;}
+.adsr-controls label{margin-top:5px!important;}
+.note-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+@media(max-width:620px){.adsr-controls{grid-template-columns:1fr 1fr}.component-main label select{min-width:85px;}}
