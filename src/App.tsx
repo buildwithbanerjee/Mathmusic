@@ -7,6 +7,7 @@ import {
 import {
   analyseExpression, bufferToWav, createExactFile, createExpressionFromComponents,
   createToneBuffer, decodeAudioFile, decodeMathMusic, MAX_BYTES, MAX_SECONDS,
+  schedulePlaybackEnvelope, schedulePlaybackFadeOut,
 } from './audio';
 import { downloadMathMusic, parseMathMusic, type MathMusicFile } from './format';
 
@@ -69,9 +70,7 @@ function App() {
       gainRef.current = null;
       // A short release avoids a discontinuity when stopping playback.
       if (gain) {
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(gain.gain.value, now);
-        gain.gain.linearRampToValueAtTime(0, now + 0.03);
+        schedulePlaybackFadeOut(gain.gain, now, gain.gain.value);
       }
       try { source.stop(now + 0.03); } catch { /* The source may already have ended. */ }
     }
@@ -91,11 +90,7 @@ function App() {
     source.connect(gain);
     gain.connect(context.destination);
     const now = context.currentTime;
-    const fade = Math.min(0.03, buffer.duration / 2);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + fade);
-    gain.gain.setValueAtTime(1, now + buffer.duration - fade);
-    gain.gain.linearRampToValueAtTime(0, now + buffer.duration);
+    schedulePlaybackEnvelope(gain.gain, now, buffer.duration);
     source.onended = () => {
       if (sourceRef.current === source) {
         sourceRef.current = null;
