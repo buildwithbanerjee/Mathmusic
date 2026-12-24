@@ -101,7 +101,20 @@ describe('Phase 1 audio regressions', () => {
     const peak = file.representation.frames[0].partials.sort((a, b) => b.amplitude - a.amplitude)[0];
     expect(peak.frequency).toBeCloseTo(frequency, 0);
     expect(peak.amplitude).toBeCloseTo(amplitude, 1);
-    expect(peak.phase).toBeCloseTo(phase, 0);
+
+    // The requested phase convention is atan2(imaginary, real) + PI/2
+    // for the selected FFT bin. Compare against a direct DFT of that bin.
+    const size = 2048;
+    const bin = Math.round(peak.frequency * size / sampleRate);
+    let real = 0, imaginary = 0;
+    for (let i = 0; i < size; i++) {
+      const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1));
+      const sample = amplitude * Math.sin(2 * Math.PI * frequency * i / sampleRate + phase) * window;
+      const angle = 2 * Math.PI * bin * i / size;
+      real += sample * Math.cos(angle);
+      imaginary -= sample * Math.sin(angle);
+    }
+    expect(peak.phase).toBeCloseTo(Math.atan2(imaginary, real) + Math.PI / 2, 5);
   });
 
   it('round-trips exact PCM through version 2 and still accepts version 1', () => {
