@@ -12,7 +12,7 @@ export function createExactFile(title: string, buffer: AudioBuffer): MathMusicFi
     kind: 'exact', sampleRate: buffer.sampleRate,
     channels: buffer.numberOfChannels, frames: buffer.length, pcm,
   };
-  return { format: 'MATHMUSIC', version: 1, title, createdAt: new Date().toISOString(), representation };
+  return { format: 'MATHMUSIC', version: 2, title, createdAt: new Date().toISOString(), representation };
 }
 
 function fft(real: Float32Array, imag: Float32Array) {
@@ -45,6 +45,10 @@ function fft(real: Float32Array, imag: Float32Array) {
   }
 }
 
+function magnitudeAt(real: Float32Array, imag: Float32Array, bin: number) {
+  return Math.hypot(real[bin], imag[bin]);
+}
+
 export function analyseExpression(buffer: AudioBuffer, title: string): MathMusicFile {
   const mono = new Float32Array(buffer.length);
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -62,14 +66,27 @@ export function analyseExpression(buffer: AudioBuffer, title: string): MathMusic
     fft(real, imag);
     const candidates: Partial[] = [];
     for (let bin = 2; bin < size / 2 - 1; bin++) {
-      const magnitude = Math.hypot(real[bin], imag[bin]) * 2 / size;
+      const magnitude = magnitudeAt(real, imag, bin);
       if (magnitude < 0.0008) continue;
-      const localPeak = magnitude >= Math.hypot(real[bin - 1], imag[bin - 1]) &&
-        magnitude >= Math.hypot(real[bin + 1], imag[bin + 1]);
-      if (localPeak) candidates.push({
-        frequency: bin * buffer.sampleRate / size,
-        amplitude: magnitude,
-        phase: Math.atan2(-imag[bin], real[bin]),
+      const left = magnitudeAt(real, imag, bin - 1);
+      const right = magnitudeAt(real, imag, bin + 1);
+      if (magnitude < left || magnitude < right) continue;
+
+      // Interpolate the peak in log-magnitude space. This estimates a
+      // fractional FFT bin and its magnitude without adding a heavy transform.
+      const logLeft = Math.log(Math.max(left, 1e-12));
+      const logPeak = Math.log(Math.max(magnitude, 1e-12));
+      const logRight = Math.log(Math.max(right, 1e-12));
+      const denominator = logLeft - 2 * logPeak + logRight;
+      const offset = Math.abs(denominator) > 1e-12
+        ? Math.max(-0.5, Math.min(0.5, 0.5 * (logLeft - logRight) / denominator))
+        : 0;
+      const interpolatedMagnitude = Math.exp(logPeak - 0.25 * (logLeft - logRight) * offset);
+
+      candidates.push({
+        frequency: (bin + offset) * buffer.sampleRate / size,
+        amplitude: 4 * interpolatedMagnitude / size,
+        phase: Math.atan2(imag[bin], real[bin]) + Math.PI / 2,
       });
     }
     candidates.sort((a, b) => b.amplitude - a.amplitude);
@@ -79,7 +96,7 @@ export function analyseExpression(buffer: AudioBuffer, title: string): MathMusic
     kind: 'expression', sampleRate: buffer.sampleRate,
     duration: buffer.duration, frameSize: hop, frames,
   };
-  return { format: 'MATHMUSIC', version: 1, title, createdAt: new Date().toISOString(), representation };
+  return { format: 'MATHMUSIC', version: 2, title, createdAt: new Date().toISOString(), representation };
 }
 
 export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
@@ -101,15 +118,17 @@ export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
     const start = Math.round(frame.time * track.sampleRate);
     for (let i = 0; i < frameLength && start + i < samples.length; i++) {
       const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (frameLength - 1));
+      const frameTime = frame.time;
       let value = 0;
       for (const partial of frame.partials) {
-        value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + partial.phase);
+        const phaseAtFrame = partial.phase + 2 * Math.PI * partial.frequency * frameTime;
+        value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + phaseAtFrame);
       }
       samples[start + i] += value * window;
-      weight[start + i] += window * window;
+      weight[start + i] += window;
     }
   }
-  for (let i = 0; i < samples.length; i++) samples[i] = weight[i] > 0.0001 ? samples[i] / weight[i] : 0;
+  for (let i = 0; i < samples.length; i++) samples[i] = weight[i] > 1e-8 ? samples[i] / weight[i] : 0;
   void context.close();
   return output;
 }
@@ -121,12 +140,17 @@ export function createToneBuffer(
   const context = new AudioContext();
   const buffer = context.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
   const data = buffer.getChannelData(0);
+  let peak = 0;
   for (let i = 0; i < data.length; i++) {
     const t = i / sampleRate;
     for (const component of components) {
       data[i] += component.amplitude * Math.sin(2 * Math.PI * component.frequency * t + component.phase);
     }
-    data[i] = Math.tanh(data[i]);
+    peak = Math.max(peak, Math.abs(data[i]));
+  }
+  if (peak > 1) {
+    const scale = 1 / peak;
+    for (let i = 0; i < data.length; i++) data[i] *= scale;
   }
   void context.close();
   return buffer;
@@ -141,7 +165,7 @@ export function createExpressionFromComponents(
     frames.push({ time, partials: components.map(p => ({ ...p })) });
   }
   return {
-    format: 'MATHMUSIC', version: 1, title, createdAt: new Date().toISOString(),
+    format: 'MATHMUSIC', version: 2, title, createdAt: new Date().toISOString(),
     representation: { kind: 'expression', sampleRate: OUTPUT_RATE, duration, frameSize, frames },
   };
 }
