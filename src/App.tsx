@@ -60,8 +60,19 @@ function App() {
   }, []);
 
   const stop = () => {
-    sourceRef.current?.stop();
-    sourceRef.current = null;
+    const source = sourceRef.current;
+    if (source) {
+      sourceRef.current = null;
+      const now = source.context.currentTime;
+      const gain = source.context.createGain();
+      // A short release avoids a discontinuity when stopping playback.
+      source.disconnect();
+      source.connect(gain);
+      gain.connect(source.context.destination);
+      gain.gain.setValueAtTime(1, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.03);
+      try { source.stop(now + 0.03); } catch { /* The source may already have ended. */ }
+    }
     setPlaying(false);
     setProgress(0);
     cancelAnimationFrame(animationRef.current);
@@ -72,14 +83,31 @@ function App() {
     stop();
     const context = new AudioContext();
     const source = context.createBufferSource();
+    const gain = context.createGain();
     source.buffer = buffer;
-    source.connect(context.destination);
-    source.onended = () => { setPlaying(false); setProgress(0); void context.close(); };
-    source.start();
+    source.connect(gain);
+    gain.connect(context.destination);
+    const now = context.currentTime;
+    const fade = Math.min(0.03, buffer.duration / 2);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + fade);
+    gain.gain.setValueAtTime(1, now + buffer.duration - fade);
+    gain.gain.linearRampToValueAtTime(0, now + buffer.duration);
+    source.onended = () => {
+      if (sourceRef.current === source) {
+        sourceRef.current = null;
+        setPlaying(false);
+        setProgress(0);
+        cancelAnimationFrame(animationRef.current);
+      }
+      void context.close();
+    };
     sourceRef.current = source;
+    source.start();
     startedAt.current = performance.now();
     setPlaying(true);
     const tick = () => {
+      if (sourceRef.current !== source) return;
       const elapsed = (performance.now() - startedAt.current) / 1000;
       setProgress(Math.min(100, elapsed / buffer.duration * 100));
       if (elapsed < buffer.duration) animationRef.current = requestAnimationFrame(tick);
@@ -246,7 +274,7 @@ function App() {
             </div>
             <label className="field-label">PROJECT NAME<input value={title} onChange={e => setTitle(e.target.value)} /></label>
             <button className="button button-primary full-button" disabled={!audioBuffer || busy} onClick={convert}><Sparkles size={16}/>{busy ? 'Working…' : `Convert to ${selectedMode === 'exact' ? 'Exact' : 'Expression'} · Export .mathmusic`}</button>
-            {audioBuffer && <div className="loaded-audio"><div className="loaded-icon"><Music2 size={16}/></div><div><strong>{title}</strong><small>{audioBuffer.duration.toFixed(2)} sec · {audioBuffer.sampleRate.toLocaleString()} Hz · {audioBuffer.numberOfChannels} ch</small></div><button onClick={() => play(audioBuffer)} className="mini-play">{playing ? <Pause size={15}/> : <Play size={15}/>}</button></div>}
+            {audioBuffer && <div className="loaded-audio"><div className="loaded-icon"><Music2 size={16}/></div><div><strong>{title}</strong><small>{audioBuffer.duration.toFixed(2)} sec · {audioBuffer.sampleRate.toLocaleString()} Hz · {audioBuffer.numberOfChannels} ch</small></div><button onClick={() => playing ? stop() : play(audioBuffer)} className="mini-play">{playing ? <Pause size={15}/> : <Play size={15}/>}</button></div>}
           </div>
         </section>}
 
@@ -270,7 +298,7 @@ function App() {
         {tab === 'decode' && <section className="content-grid decode-grid">
           <div className="panel decode-panel"><div className="panel-top"><div><span className="section-index">01 / OPEN PROJECT</span><h2>Give mathematics a voice</h2><p>Open a .mathmusic file to reconstruct its sound.</p></div><span className="panel-icon"><Headphones size={19}/></span></div>
             <div className="decode-drop" onClick={() => mathRef.current?.click()}><FileCode2 size={27}/><strong>Choose a .mathmusic file</strong><span>or use the Open button above</span></div>
-            {currentFile && <div className="file-summary"><div className="loaded-icon"><FileCode2 size={17}/></div><div><strong>{currentFile.title}</strong><small>{currentFile.representation.kind.toUpperCase()} REPRESENTATION · VERSION 1</small></div><span className="file-ready">READY</span></div>}
+            {currentFile && <div className="file-summary"><div className="loaded-icon"><FileCode2 size={17}/></div><div><strong>{currentFile.title}</strong><small>{currentFile.representation.kind.toUpperCase()} REPRESENTATION · VERSION {currentFile.version}</small></div><span className="file-ready">READY</span></div>}
           </div>
           <div className="panel decode-panel"><div className="panel-top"><div><span className="section-index">02 / PLAYBACK</span><h2>Listen to the result</h2><p>Simple playback, with deeper inspection one click away.</p></div><span className="panel-icon"><Play size={19}/></span></div>
             {audioBuffer ? <Player buffer={audioBuffer} playing={playing} progress={progress} onPlay={() => play(audioBuffer)} onStop={stop} onWav={exportWav} onExport={() => currentFile && downloadMathMusic(currentFile)}/> : <div className="empty-player"><Waves size={24}/><span>Your reconstructed audio will appear here.</span></div>}
