@@ -6,7 +6,10 @@ export type ExactTrack = {
   pcm: string[];
 };
 
-export type Partial = { frequency: number; amplitude: number; phase: number };
+export type Waveform = 'sine' | 'square' | 'sawtooth' | 'triangle';
+export type Envelope = { attack: number; decay: number; sustain: number; release: number };
+export const DEFAULT_ENVELOPE: Envelope = { attack: 0.02, decay: 0.08, sustain: 0.75, release: 0.12 };
+export type Partial = { frequency: number; amplitude: number; phase: number; waveform?: Waveform; envelope?: Envelope; pan?: number };
 export type ExpressionFrame = { time: number; partials: Partial[] };
 export type ExpressionTrack = {
   kind: 'expression';
