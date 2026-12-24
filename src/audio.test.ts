@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   analyseExpression, createExactFile, createExpressionFromComponents,
-  createToneBuffer, decodeMathMusic,
+  createToneBuffer, decodeMathMusic, schedulePlaybackEnvelope, schedulePlaybackFadeOut,
 } from './audio';
 import { parseMathMusic } from './format';
 
@@ -115,6 +115,32 @@ describe('Phase 1 audio regressions', () => {
       imaginary -= sample * Math.sin(angle);
     }
     expect(peak.phase).toBeCloseTo(Math.atan2(imaginary, real) + Math.PI / 2, 5);
+  });
+
+
+  it('schedules a 30 ms fade-in and fade-out envelope', () => {
+    const calls: Array<[string, number, number?]> = [];
+    const param = {
+      setValueAtTime: (value: number, time: number) => calls.push(['set', value, time]),
+      linearRampToValueAtTime: (value: number, time: number) => calls.push(['ramp', value, time]),
+      cancelScheduledValues: (time: number) => calls.push(['cancel', time]),
+    } as unknown as AudioParam;
+    schedulePlaybackEnvelope(param, 2, 1);
+    expect(calls).toEqual([
+      ['set', 0, 2], ['ramp', 1, 2.03],
+      ['set', 1, 2.97], ['ramp', 0, 3],
+    ]);
+  });
+
+  it('fades a stopped source to silence over 30 ms', () => {
+    const calls: Array<[string, number, number?]> = [];
+    const param = {
+      setValueAtTime: (value: number, time: number) => calls.push(['set', value, time]),
+      linearRampToValueAtTime: (value: number, time: number) => calls.push(['ramp', value, time]),
+      cancelScheduledValues: (time: number) => calls.push(['cancel', time]),
+    } as unknown as AudioParam;
+    schedulePlaybackFadeOut(param, 5, 0.6);
+    expect(calls).toEqual([['cancel', 5], ['set', 0.6, 5], ['ramp', 0, 5.03]]);
   });
 
   it('round-trips exact PCM through version 2 and still accepts version 1', () => {
