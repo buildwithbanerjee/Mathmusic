@@ -57,7 +57,7 @@ describe('Phase 1 audio regressions', () => {
     const decoded = decodeMathMusic(file).getChannelData(0);
     const expected = createToneBuffer(sampleRate, 0.2, components).getChannelData(0);
     let maxError = 0;
-    for (let i = 10; i < expected.length - 10; i++) maxError = Math.max(maxError, Math.abs(decoded[i] - expected[i]));
+    for (let i = 0; i < expected.length; i++) maxError = Math.max(maxError, Math.abs(decoded[i] - expected[i]));
     expect(maxError).toBeLessThan(0.0001);
   });
 
@@ -69,7 +69,7 @@ describe('Phase 1 audio regressions', () => {
     const expected = createToneBuffer(sampleRate, 0.2, component).getChannelData(0);
     let error = 0;
     let count = 0;
-    for (let i = 1300; i < 3500; i++) {
+    for (let i = 0; i < actual.length; i++) {
       error += Math.abs(actual[i] - expected[i]);
       count++;
     }
