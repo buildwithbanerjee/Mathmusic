@@ -26,6 +26,7 @@ npm run dev
 npm run build
 ```
 
+
 ## GitHub Pages
 
 The Actions workflow builds the Vite app and deploys dist/ to GitHub Pages on pushes to main. In repository settings, set **Pages → Build and deployment → Source: GitHub Actions** if it is not already selected.
