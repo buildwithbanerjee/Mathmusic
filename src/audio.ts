@@ -1,4 +1,5 @@
-import type { ExactTrack, ExpressionTrack, MathMusicFile, Partial } from './format';
+import type { ExactTrack, ExpressionTrack, MathMusicFile, Partial, Waveform, Envelope } from './format';
+import { DEFAULT_ENVELOPE } from './format';
 import { encodeChannel, decodeChannel } from './format';
 
 export const MAX_SECONDS = 15;
@@ -113,6 +114,48 @@ export function analyseExpression(buffer: AudioBuffer, title: string): MathMusic
   return { format: 'MATHMUSIC', version: 2, title, createdAt: new Date().toISOString(), representation };
 }
 
+function oscillatorSample(phase: number, waveform: Waveform = 'sine') {
+  const cycle = ((phase / (2 * Math.PI)) % 1 + 1) % 1;
+  if (waveform === 'square') return cycle < 0.5 ? 1 : -1;
+  if (waveform === 'sawtooth') return 2 * cycle - 1;
+  if (waveform === 'triangle') return 1 - 4 * Math.abs(cycle - 0.5);
+  return Math.sin(phase);
+}
+
+export function envelopeAt(time: number, duration: number, envelope: Envelope = DEFAULT_ENVELOPE) {
+  const attack = Math.max(0, envelope.attack), decay = Math.max(0, envelope.decay);
+  const release = Math.max(0, Math.min(duration, envelope.release));
+  const sustain = Math.max(0, Math.min(1, envelope.sustain));
+  if (attack > 0 && time < attack) return time / attack;
+  if (decay > 0 && time < attack + decay) return 1 - (1 - sustain) * ((time - attack) / decay);
+  if (release > 0 && time > duration - release) return sustain * Math.max(0, (duration - time) / release);
+  return sustain;
+}
+
+export function noteNameToFrequency(note: string): number | null {
+  const match = note.trim().match(/^([A-Ga-g])([#b]?)(-?\\d)$/);
+  if (!match) return null;
+  const semitones: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  let midi = (Number(match[3]) + 1) * 12 + semitones[match[1].toUpperCase()];
+  if (match[2] === '#') midi++;
+  if (match[2] === 'b') midi--;
+  return 440 * 2 ** ((midi - 69) / 12);
+}
+
+export function chordFrequencies(root: string, quality: 'major' | 'minor' | 'diminished' | 'augmented' = 'major') {
+  const frequency = noteNameToFrequency(root);
+  if (frequency === null) return [];
+  const intervals = quality === 'minor' ? [0, 3, 7]
+    : quality === 'diminished' ? [0, 3, 6]
+    : quality === 'augmented' ? [0, 4, 8] : [0, 4, 7];
+  return intervals.map(interval => frequency * 2 ** (interval / 12));
+}
+
+function panGains(pan = 0): [number, number] {
+  const angle = (Math.max(-1, Math.min(1, pan)) + 1) * Math.PI / 4;
+  return [Math.cos(angle), Math.sin(angle)];
+}
+
 export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
   const context = new AudioContext();
   const track = file.representation;
@@ -123,48 +166,58 @@ export function decodeMathMusic(file: MathMusicFile): AudioBuffer {
     void context.close();
     return output;
   }
-  const output = context.createBuffer(1, Math.ceil(track.duration * track.sampleRate), track.sampleRate);
-  const samples = output.getChannelData(0);
-  const hop = track.frameSize;
-  const frameLength = hop * 2;
-  const weight = new Float32Array(samples.length);
+  const output = context.createBuffer(2, Math.ceil(track.duration * track.sampleRate), track.sampleRate);
+  const left = output.getChannelData(0), right = output.getChannelData(1);
+  const hop = track.frameSize, frameLength = hop * 2;
+  const weight = new Float32Array(left.length);
   for (const frame of track.frames) {
     const start = Math.round(frame.time * track.sampleRate);
-    for (let i = 0; i < frameLength && start + i < samples.length; i++) {
-      // A half-sample-shifted Hann window stays non-zero at the frame edges.
-      // This lets overlap-add reconstruct the first and last samples too.
+    for (let i = 0; i < frameLength && start + i < left.length; i++) {
       const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / frameLength);
-      let value = 0;
+      const absoluteTime = (start + i) / track.sampleRate;
+      let l = 0, r = 0;
       for (const partial of frame.partials) {
-        value += partial.amplitude * Math.sin(2 * Math.PI * partial.frequency * i / track.sampleRate + partial.phase);
+        const phase = 2 * Math.PI * partial.frequency * i / track.sampleRate + partial.phase;
+        const duration = partial.envelope ? track.duration : track.duration;
+        const env = envelopeAt(absoluteTime, duration, partial.envelope ?? DEFAULT_ENVELOPE);
+        const sample = partial.amplitude * env * oscillatorSample(phase, partial.waveform);
+        const [lg, rg] = panGains(partial.pan);
+        l += sample * lg; r += sample * rg;
       }
-      samples[start + i] += value * window;
+      left[start + i] += l * window;
+      right[start + i] += r * window;
       weight[start + i] += window;
     }
   }
-  for (let i = 0; i < samples.length; i++) samples[i] = weight[i] > 1e-8 ? samples[i] / weight[i] : 0;
+  for (let i = 0; i < left.length; i++) {
+    if (weight[i] > 1e-8) { left[i] /= weight[i]; right[i] /= weight[i]; }
+  }
   void context.close();
   return output;
 }
 
 export function createToneBuffer(
   sampleRate: number, duration: number,
-  components: Array<{ frequency: number; amplitude: number; phase: number }>,
+  components: Array<Partial>,
 ): AudioBuffer {
   const context = new AudioContext();
-  const buffer = context.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-  const data = buffer.getChannelData(0);
+  const buffer = context.createBuffer(2, Math.floor(sampleRate * duration), sampleRate);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
   let peak = 0;
-  for (let i = 0; i < data.length; i++) {
+  for (let i = 0; i < left.length; i++) {
     const t = i / sampleRate;
     for (const component of components) {
-      data[i] += component.amplitude * Math.sin(2 * Math.PI * component.frequency * t + component.phase);
+      const phase = 2 * Math.PI * component.frequency * t + component.phase;
+      const env = envelopeAt(t, duration, component.envelope ?? DEFAULT_ENVELOPE);
+      const sample = component.amplitude * env * oscillatorSample(phase, component.waveform);
+      const [lg, rg] = panGains(component.pan);
+      left[i] += sample * lg; right[i] += sample * rg;
     }
-    peak = Math.max(peak, Math.abs(data[i]));
+    peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
   }
   if (peak > 1) {
     const scale = 1 / peak;
-    for (let i = 0; i < data.length; i++) data[i] *= scale;
+    for (let i = 0; i < left.length; i++) { left[i] *= scale; right[i] *= scale; }
   }
   void context.close();
   return buffer;
@@ -180,6 +233,9 @@ export function createExpressionFromComponents(
       time,
       partials: components.map(p => ({
         ...p,
+        waveform: p.waveform ?? 'sine',
+        envelope: p.envelope ?? { ...DEFAULT_ENVELOPE },
+        pan: p.pan ?? 0,
         phase: p.phase + 2 * Math.PI * p.frequency * time,
       })),
     });
